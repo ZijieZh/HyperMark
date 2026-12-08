@@ -1,0 +1,42 @@
+HyperMark Non-Commercial & Attribution License (v1.0)
+
+Copyright (c) 2026 ZijieZh (https://github.com/ZijieZh/HyperMark)
+All rights reserved.
+
+1. Permitted Non-Commercial Use
+You are granted a free, non-exclusive, revocable license to download, use,
+copy, study, and modify this software and its source code solely for personal,
+educational, academic, or non-commercial purposes, provided that:
+  (a) All copies, forks, and derivative works retain this LICENSE file, the
+      NOTICE file, and the original copyright and author attribution ("ZijieZh").
+  (b) Any public redistribution of modified versions clearly states the changes
+      made and links back to the official repository:
+      https://github.com/ZijieZh/HyperMark
+
+2. Prohibited Commercial & Unauthorized Resale Activities
+Without prior written commercial authorization from the copyright holder
+(ZijieZh), you may NOT:
+  (a) Sell, resell, rent, lease, sublicense, or charge fees for this software,
+      compiled binaries, installers, or any derivative works (including on
+      e-commerce platforms, paid groups, software marketplaces, or paywalls).
+  (b) Repackage, rebrand, strip or alter the author attribution ("ZijieZh"),
+      or present this software as your own original product.
+  (c) Distribute or embed this software as part of a commercial product or
+      paid SaaS / commercial service.
+
+3. Commercial Licensing
+For enterprise deployment, commercial bundling, secondary commercial
+development, or custom licensing, please contact the author directly via
+GitHub: https://github.com/ZijieZh/HyperMark
+
+4. Disclaimer of Warranty
+This software is provided "AS IS", without warranty of any kind, express or
+implied. In no event shall the copyright holder be liable for any claim,
+damages, or other liability arising from the use of this software.
+
+---
+
+中文摘要说明（与上方英文条款具有同等约束力）：
+- 允许：个人学习、研究、日常自用及非商业目的的二次修改与开源交流，须保留原作者署名「ZijieZh」、本协议及官方仓库链接。
+- 禁止：未经作者「ZijieZh」书面授权，严禁任何形式的倒卖、二次打包收费、去署名分发、闭源商用或上架各类付费平台/社群贩卖。
+- 商业授权：如需商业使用或定制合作，请通过 GitHub（ZijieZh）联系作者获取正式授权。

@@ -1,0 +1,16 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# Generated benchmark sample (run `bun run scripts/benchmark.ts` to regenerate)
+samples/benchmark-*.md
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.vscode/
+.idea/
