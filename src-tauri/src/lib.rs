@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use tauri::{LogicalSize, Manager, Size};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -522,6 +523,23 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            if let Some(window) = app.get_webview_window("main") {
+                if let Ok(Some(monitor)) = window.current_monitor() {
+                    let scale = monitor.scale_factor();
+                    let phys = monitor.size();
+                    let screen_w = phys.width as f64 / scale;
+                    let screen_h = phys.height as f64 / scale;
+
+                    // Keep window comfortably inside current monitor (<= 82% of logical screen, capped at 1180x760)
+                    let target_w = (screen_w * 0.82).min(1180.0).max(760.0);
+                    let target_h = (screen_h * 0.82).min(760.0).max(520.0);
+                    let _ = window.set_size(Size::Logical(LogicalSize::new(target_w, target_h)));
+                    let _ = window.center();
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             read_markdown_file,
             write_markdown_file,

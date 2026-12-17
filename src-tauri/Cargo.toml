@@ -1,6 +1,6 @@
 [package]
 name = "hypermark"
-version = "1.1.0"
+version = "1.1.1"
 description = "HyperMark — Ultra-fast native Markdown editor for massive files"
 authors = ["ZijieZh <https://github.com/ZijieZh>"]
 license-file = "../LICENSE"
@@ -24,7 +24,7 @@ encoding_rs = "0.8"
 
 [profile.release]
 panic = "abort"
-codegen-units = 1
-lto = true
+codegen-units = 4
+lto = "thin"
 opt-level = 3
 strip = true
