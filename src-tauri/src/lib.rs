@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use tauri::{LogicalSize, Manager, Size};
+use tauri::{Emitter, LogicalSize, Manager, Size};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +46,7 @@ pub struct DirEntryItem {
     pub extension: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchTarget {
     pub path: String,
@@ -362,27 +362,41 @@ fn create_markdown_file(dir: String, name: String) -> Result<String, String> {
     Ok(full_path.to_string_lossy().into_owned())
 }
 
+fn resolve_arg_target(arg: &str, cwd: Option<&str>) -> Option<LaunchTarget> {
+    if arg.starts_with('-') || arg.trim().is_empty() {
+        return None;
+    }
+    let raw_path = PathBuf::from(arg);
+    let candidate = if raw_path.is_absolute() {
+        raw_path
+    } else if let Some(base) = cwd {
+        PathBuf::from(base).join(raw_path)
+    } else {
+        raw_path
+    };
+
+    if !candidate.exists() {
+        return None;
+    }
+    let abs = fs::canonicalize(&candidate).unwrap_or(candidate);
+    let is_dir = abs.is_dir();
+    let clean = abs
+        .to_string_lossy()
+        .strip_prefix(r"\\?\")
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| abs.to_string_lossy().into_owned());
+    Some(LaunchTarget {
+        path: clean,
+        is_dir,
+    })
+}
+
 #[tauri::command]
 fn get_launch_args() -> Option<LaunchTarget> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     for arg in args {
-        if arg.starts_with('-') {
-            continue;
-        }
-        let p = PathBuf::from(&arg);
-        if p.exists() {
-            let abs = fs::canonicalize(&p).unwrap_or(p);
-            let is_dir = abs.is_dir();
-            // Strip Windows \\?\ extended path prefix for cleaner display
-            let clean = abs
-                .to_string_lossy()
-                .strip_prefix(r"\\?\")
-                .map(|s| s.to_string())
-                .unwrap_or_else(|| abs.to_string_lossy().into_owned());
-            return Some(LaunchTarget {
-                path: clean,
-                is_dir,
-            });
+        if let Some(target) = resolve_arg_target(&arg, None) {
+            return Some(target);
         }
     }
     None
@@ -521,6 +535,19 @@ fn copy_image_to_assets(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            // Forward any file/folder args from the second launch into the existing window as new tabs
+            for arg in args.iter().skip(1) {
+                if let Some(target) = resolve_arg_target(arg, Some(&cwd)) {
+                    let _ = app.emit("single-instance-open", target);
+                }
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { listen } from "@tauri-apps/api/event";
 import {
   FileText,
   FolderOpen,
@@ -54,7 +55,7 @@ import {
   writeMarkdownFile,
 } from "./utils/tauriApi";
 import { formatBytes, formatNumber } from "./utils/markdownUtils";
-import type { HeadingItem, OpenTab, ThemeMode, ViewMode } from "./types";
+import type { HeadingItem, LaunchTarget, OpenTab, ThemeMode, ViewMode } from "./types";
 
 const WELCOME_DOC = `# 欢迎使用 HyperMark ⚡
 
@@ -236,6 +237,9 @@ export function App() {
     [tabs, rootFolder, showToast]
   );
 
+  const openFilePathRef = useRef(openFilePath);
+  openFilePathRef.current = openFilePath;
+
   // Check CLI launch args on startup (e.g. `hypermark.exe big.md`)
   useEffect(() => {
     getLaunchArgs()
@@ -246,11 +250,34 @@ export function App() {
           setSidebarTab("files");
           setSidebarOpen(true);
         } else {
-          openFilePath(target.path);
+          openFilePathRef.current(target.path);
         }
       })
       .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Single-instance listener: double-clicking another .md file opens it as a new tab in THIS window
+  useEffect(() => {
+    if (!isTauriEnv()) return;
+    let unlisten: (() => void) | null = null;
+    listen<LaunchTarget>("single-instance-open", (event) => {
+      const target = event.payload;
+      if (!target) return;
+      if (target.isDir) {
+        setRootFolder(target.path);
+        setSidebarTab("files");
+        setSidebarOpen(true);
+      } else {
+        openFilePathRef.current(target.path);
+      }
+    })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      if (unlisten) unlisten();
+    };
   }, []);
 
   const handlePasteImage = useCallback(
