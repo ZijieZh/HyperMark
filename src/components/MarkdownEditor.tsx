@@ -63,6 +63,7 @@ export interface MarkdownEditorHandle {
   replaceAllMatches: () => void;
   insertWrap: (prefix: string, suffix?: string) => void;
   insertLinePrefix: (prefix: string) => void;
+  insertTextAtCursor: (text: string) => void;
 }
 
 interface MarkdownEditorProps {
@@ -81,6 +82,7 @@ interface MarkdownEditorProps {
   onOpenSearch?: (withReplace: boolean) => void;
   onSaveShortcut?: () => void;
   onMountMeasured?: (docKey: string, ms: number) => void;
+  onPasteImage?: (bytes: Uint8Array, ext: string) => void;
 }
 
 const MAX_MATCH_COUNT = 10000;
@@ -103,6 +105,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onOpenSearch,
       onSaveShortcut,
       onMountMeasured,
+      onPasteImage,
     } = props;
 
     const containerRef = useRef<HTMLDivElement | null>(null);
@@ -119,6 +122,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onOpenSearch,
       onSaveShortcut,
       onMountMeasured,
+      onPasteImage,
     });
     callbacksRef.current = {
       onDocMetaChange,
@@ -129,6 +133,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       onOpenSearch,
       onSaveShortcut,
       onMountMeasured,
+      onPasteImage,
     };
 
     const themeCompartment = useRef(new Compartment()).current;
@@ -245,6 +250,50 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             }
           }),
           EditorView.domEventHandlers({
+            paste(event) {
+              const dt = event.clipboardData;
+              if (!dt) return false;
+
+              const imageFiles: File[] = [];
+              if (dt.items) {
+                for (let i = 0; i < dt.items.length; i++) {
+                  const item = dt.items[i];
+                  if (item.kind === "file" && item.type.startsWith("image/")) {
+                    const f = item.getAsFile();
+                    if (f) imageFiles.push(f);
+                  }
+                }
+              }
+              if (imageFiles.length === 0 && dt.files) {
+                for (let i = 0; i < dt.files.length; i++) {
+                  const f = dt.files[i];
+                  if (f.type.startsWith("image/")) imageFiles.push(f);
+                }
+              }
+
+              if (imageFiles.length === 0) return false;
+
+              event.preventDefault();
+              for (const file of imageFiles) {
+                const mimeSub = (file.type.split("/")[1] || "png").toLowerCase();
+                const ext =
+                  mimeSub === "jpeg"
+                    ? "jpg"
+                    : mimeSub === "svg+xml"
+                      ? "svg"
+                      : mimeSub || "png";
+                file
+                  .arrayBuffer()
+                  .then((buf) => {
+                    callbacksRef.current.onPasteImage?.(
+                      new Uint8Array(buf),
+                      ext
+                    );
+                  })
+                  .catch(() => {});
+              }
+              return true;
+            },
             scroll(_e, view) {
               if (scrollRafRef.current !== null) return;
               scrollRafRef.current = window.requestAnimationFrame(() => {
@@ -436,6 +485,16 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           view.dispatch({
             changes: { from: line.from, to: line.from, insert: prefix },
             selection: { anchor: view.state.selection.main.head + prefix.length },
+          });
+          view.focus();
+        },
+        insertTextAtCursor(text: string) {
+          const view = viewRef.current;
+          if (!view) return;
+          const { from, to } = view.state.selection.main;
+          view.dispatch({
+            changes: { from, to, insert: text },
+            selection: { anchor: from + text.length },
           });
           view.focus();
         },

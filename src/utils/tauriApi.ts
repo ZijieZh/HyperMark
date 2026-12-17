@@ -36,6 +36,40 @@ export async function createMarkdownFile(
   return invoke<string>("create_markdown_file", { dir, name });
 }
 
+export interface SavedImageResult {
+  relativePath: string;
+  absolutePath: string;
+  fileName: string;
+  sizeBytes: number;
+  isTemp: boolean;
+}
+
+export async function savePastedImage(
+  parentDir: string,
+  bytes: Uint8Array,
+  ext: string
+): Promise<SavedImageResult> {
+  return invoke<SavedImageResult>("save_pasted_image", {
+    parentDir,
+    data: Array.from(bytes),
+    ext,
+  });
+}
+
+export async function copyImageToAssets(
+  sourcePath: string,
+  parentDir: string
+): Promise<SavedImageResult> {
+  return invoke<SavedImageResult>("copy_image_to_assets", {
+    sourcePath,
+    parentDir,
+  });
+}
+
+export function isImageFilePath(filePath: string): boolean {
+  return /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(filePath.trim());
+}
+
 export async function getLaunchArgs(): Promise<LaunchTarget | null> {
   if (!isTauriEnv()) return null;
   return invoke<LaunchTarget | null>("get_launch_args");

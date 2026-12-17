@@ -2,7 +2,7 @@ use encoding_rs::{GB18030, UTF_16BE, UTF_16LE};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +50,16 @@ pub struct DirEntryItem {
 pub struct LaunchTarget {
     pub path: String,
     pub is_dir: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedImageResult {
+    pub relative_path: String,
+    pub absolute_path: String,
+    pub file_name: String,
+    pub size_bytes: u64,
+    pub is_temp: bool,
 }
 
 /// Fast single-pass heading extractor in Rust (~2ms for 10MB file).
@@ -377,6 +387,136 @@ fn get_launch_args() -> Option<LaunchTarget> {
     None
 }
 
+fn sanitize_image_ext(ext: &str) -> &'static str {
+    match ext.trim().trim_start_matches('.').to_lowercase().as_str() {
+        "jpg" | "jpeg" => "jpg",
+        "webp" => "webp",
+        "gif" => "gif",
+        "bmp" => "bmp",
+        "svg" => "svg",
+        _ => "png",
+    }
+}
+
+fn make_timestamp_filename(prefix: &str, ext: &str) -> String {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!("{prefix}-{millis}.{ext}")
+}
+
+#[tauri::command]
+fn save_pasted_image(
+    parent_dir: String,
+    data: Vec<u8>,
+    ext: String,
+) -> Result<SavedImageResult, String> {
+    if data.is_empty() {
+        return Err("剪贴板图片数据为空".to_string());
+    }
+
+    let safe_ext = sanitize_image_ext(&ext);
+    let file_name = make_timestamp_filename("img", safe_ext);
+    let trimmed_parent = parent_dir.trim();
+    let is_temp = trimmed_parent.is_empty();
+
+    let target_dir = if is_temp {
+        std::env::temp_dir().join("hypermark-assets")
+    } else {
+        PathBuf::from(trimmed_parent).join("assets")
+    };
+
+    fs::create_dir_all(&target_dir).map_err(|e| format!("无法创建图片目录: {e}"))?;
+    let target_path = target_dir.join(&file_name);
+    fs::write(&target_path, &data).map_err(|e| format!("保存图片失败: {e}"))?;
+
+    let abs_str = target_path.to_string_lossy().into_owned();
+    let relative_path = if is_temp {
+        abs_str.replace('\\', "/")
+    } else {
+        format!("assets/{file_name}")
+    };
+
+    Ok(SavedImageResult {
+        relative_path,
+        absolute_path: abs_str,
+        file_name,
+        size_bytes: data.len() as u64,
+        is_temp,
+    })
+}
+
+#[tauri::command]
+fn copy_image_to_assets(
+    source_path: String,
+    parent_dir: String,
+) -> Result<SavedImageResult, String> {
+    let src = PathBuf::from(&source_path);
+    if !src.exists() || !src.is_file() {
+        return Err("源图片文件不存在".to_string());
+    }
+
+    let raw_ext = src
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "png".to_string());
+    let safe_ext = sanitize_image_ext(&raw_ext);
+    let trimmed_parent = parent_dir.trim();
+    let is_temp = trimmed_parent.is_empty();
+
+    let target_dir = if is_temp {
+        std::env::temp_dir().join("hypermark-assets")
+    } else {
+        PathBuf::from(trimmed_parent).join("assets")
+    };
+    fs::create_dir_all(&target_dir).map_err(|e| format!("无法创建图片目录: {e}"))?;
+
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "img".to_string());
+    let clean_stem: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' || (c as u32) >= 0x4E00 {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let base_stem = if clean_stem.is_empty() {
+        "img".to_string()
+    } else {
+        clean_stem
+    };
+
+    let mut candidate_name = format!("{base_stem}.{safe_ext}");
+    let mut target_path = target_dir.join(&candidate_name);
+    if target_path.exists() {
+        candidate_name = make_timestamp_filename(&base_stem, safe_ext);
+        target_path = target_dir.join(&candidate_name);
+    }
+
+    fs::copy(&src, &target_path).map_err(|e| format!("复制图片失败: {e}"))?;
+    let size_bytes = fs::metadata(&target_path).map(|m| m.len()).unwrap_or(0);
+    let abs_str = target_path.to_string_lossy().into_owned();
+    let relative_path = if is_temp {
+        abs_str.replace('\\', "/")
+    } else {
+        format!("assets/{candidate_name}")
+    };
+
+    Ok(SavedImageResult {
+        relative_path,
+        absolute_path: abs_str,
+        file_name: candidate_name,
+        size_bytes,
+        is_temp,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -388,6 +528,8 @@ pub fn run() {
             list_directory,
             create_markdown_file,
             get_launch_args,
+            save_pasted_image,
+            copy_image_to_assets,
         ])
         .run(tauri::generate_context!())
         .expect("error while running HyperMark");

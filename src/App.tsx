@@ -42,12 +42,15 @@ import { OutlinePanel } from "./components/OutlinePanel";
 import { FileTreePanel } from "./components/FileTreePanel";
 import { SearchReplaceBar } from "./components/SearchReplaceBar";
 import {
+  copyImageToAssets,
   getLaunchArgs,
+  isImageFilePath,
   isTauriEnv,
   pickFolder,
   pickMarkdownFile,
   pickSaveFile,
   readMarkdownFile,
+  savePastedImage,
   writeMarkdownFile,
 } from "./utils/tauriApi";
 import { formatBytes, formatNumber } from "./utils/markdownUtils";
@@ -250,6 +253,48 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handlePasteImage = useCallback(
+    async (bytes: Uint8Array, ext: string) => {
+      if (!activeTab) return;
+      if (!isTauriEnv()) {
+        showToast("请在桌面端中使用剪贴板粘贴图片");
+        return;
+      }
+      try {
+        const res = await savePastedImage(activeTab.parentDir, bytes, ext);
+        editorRef.current?.insertTextAtCursor(`![](${res.relativePath})\n`);
+        showToast(
+          res.isTemp
+            ? `未保存文档：图片已暂存并插入 (${formatBytes(res.sizeBytes)})`
+            : `已保存图片至 ${res.relativePath} (${formatBytes(res.sizeBytes)})`
+        );
+      } catch (err) {
+        showToast(`粘贴图片失败: ${String(err)}`);
+      }
+    },
+    [activeTab, showToast]
+  );
+
+  const handleDropImage = useCallback(
+    async (sourcePath: string) => {
+      if (!activeTab) return;
+      if (viewMode === "reading") {
+        setViewMode("live");
+      }
+      try {
+        const res = await copyImageToAssets(sourcePath, activeTab.parentDir);
+        const alt = res.fileName.replace(/\.[^.]+$/, "");
+        window.setTimeout(() => {
+          editorRef.current?.insertTextAtCursor(`![${alt}](${res.relativePath})\n`);
+        }, 30);
+        showToast(`已插入图片 ${res.relativePath} (${formatBytes(res.sizeBytes)})`);
+      } catch (err) {
+        showToast(`插入图片失败: ${String(err)}`);
+      }
+    },
+    [activeTab, viewMode, showToast]
+  );
+
   // Native Tauri Drag-and-Drop listener
   useEffect(() => {
     if (!isTauriEnv()) return;
@@ -265,7 +310,11 @@ export function App() {
           const paths = event.payload.paths;
           if (paths && paths.length > 0) {
             for (const p of paths) {
-              openFilePath(p);
+              if (isImageFilePath(p)) {
+                handleDropImage(p);
+              } else {
+                openFilePath(p);
+              }
             }
           }
         }
@@ -277,7 +326,7 @@ export function App() {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [openFilePath]);
+  }, [openFilePath, handleDropImage]);
 
   const handleOpenFileDialog = useCallback(async () => {
     if (!isTauriEnv()) {
@@ -874,6 +923,7 @@ export function App() {
                     }}
                     onSaveShortcut={handleSave}
                     onMountMeasured={handleMountMeasured}
+                    onPasteImage={handlePasteImage}
                   />
                 </div>
                 <div className="hm-split-divider" />
@@ -911,6 +961,7 @@ export function App() {
                 }}
                 onSaveShortcut={handleSave}
                 onMountMeasured={handleMountMeasured}
+                onPasteImage={handlePasteImage}
               />
             )}
           </div>
@@ -969,7 +1020,7 @@ export function App() {
         <div className="hm-drop-overlay">
           <div className="hm-drop-card">
             <Zap size={36} />
-            <p>松开鼠标，立即秒开 Markdown 文档</p>
+            <p>松开鼠标，秒开 Markdown 文档或自动插入图片</p>
           </div>
         </div>
       )}
